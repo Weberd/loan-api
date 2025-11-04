@@ -2,16 +2,24 @@
 
 namespace app\controllers;
 
+use app\interfaces\LoanRequestProcessingServiceInterface;
 use Yii;
 use yii\web\Controller;
 use yii\web\Response;
-use app\models\LoanRequest;
 
 /**
  * Контроллер для обработки заявок на займ
  */
 class ProcessorController extends Controller
 {
+    // Задержка в секундах по умолчанию, когда параметр delay не указан
+    private const DEFAULT_DELAY = 0;
+
+    public function __construct($id, $module, private LoanRequestProcessingServiceInterface $loanRequestProcessingService, $config = [])
+    {
+        parent::__construct($id, $module, $config);
+    }
+
     /**
      * @inheritdoc
      */
@@ -31,8 +39,6 @@ class ProcessorController extends Controller
      *
      * Обрабатывает все необработанные заявки.
      * Использует блокировки для корректной параллельной обработки.
-     *
-     * @return array
      */
     public function actionProcess(): array
     {
@@ -42,34 +48,14 @@ class ProcessorController extends Controller
             return ['result' => false];
         }
 
-        $delay = Yii::$app->request->get('delay', 0);
+        $delay = Yii::$app->request->get('delay', self::DEFAULT_DELAY);
 
         if (!is_numeric($delay) || $delay < 0) {
             Yii::$app->response->statusCode = 400;
             return ['result' => false];
         }
 
-        $delay = (int)$delay;
-
-        $pendingRequests = LoanRequest::getPendingRequests();
-
-        if (empty($pendingRequests)) {
-            Yii::$app->response->statusCode = 200;
-            return ['result' => true];
-        }
-
-        foreach ($pendingRequests as $request) {
-            // Пытаемся захватить заявку для обработки
-            $lockedRequest = LoanRequest::lockRequestForProcessing($request->id);
-
-            // Если заявка уже обрабатывается другим процессом, пропускаем её
-            if ($lockedRequest === null) {
-                continue;
-            }
-
-            // Обрабатываем заявку
-            $lockedRequest->processRequest($delay);
-        }
+        $this->loanRequestProcessingService->processRequests((int)$delay);
 
         Yii::$app->response->statusCode = 200;
         return ['result' => true];

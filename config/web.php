@@ -2,6 +2,7 @@
 
 
 $db = require __DIR__ . '/db.php';
+$di = require __DIR__ . '/di.php';
 
 $config = [
     'id' => 'loan-api',
@@ -59,6 +60,10 @@ $config = [
                 }
             },
         ],
+    ],
+    'container' => [
+        'definitions' => $di['definitions'] ?? [],
+        'singletons' => $di['singletons'] ?? [],
     ],
     'params' => [],
 ];

@@ -2,6 +2,9 @@
 
 namespace app\controllers;
 
+use app\interfaces\LoanRequestServiceInterface;
+use Exception;
+use InvalidArgumentException;
 use Yii;
 use yii\web\Controller;
 use yii\web\Response;
@@ -12,6 +15,11 @@ use app\models\LoanRequest;
  */
 class RequestsController extends Controller
 {
+    public function __construct($id, $module, private LoanRequestServiceInterface $loanRequestService, $config = [])
+    {
+        parent::__construct($id, $module, $config);
+    }
+
     /**
      * @inheritdoc
      */
@@ -35,10 +43,8 @@ class RequestsController extends Controller
      *   "amount": 3000,
      *   "term": 30
      * }
-     *
-     * @return array
      */
-    public function actionCreate()
+    public function actionCreate(): array
     {
         // Проверяем метод запроса
         if (!Yii::$app->request->isPost) {
@@ -46,31 +52,24 @@ class RequestsController extends Controller
             return ['result' => false];
         }
 
-        $model = new LoanRequest();
-
         // Загружаем данные из JSON body
         $data = Yii::$app->request->bodyParams;
 
-        // Загружаем атрибуты напрямую
-        $model->user_id = $data['user_id'] ?? null;
-        $model->amount = $data['amount'] ?? null;
-        $model->term = $data['term'] ?? null;
+        try {
+            $id = $this->loanRequestService->create($data);
 
-        // Валидируем и сохраняем
-        if ($model->validate() && $model->save()) {
             Yii::$app->response->statusCode = 201;
             return [
                 'result' => true,
-                'id' => $model->id,
+                'id' => $id,
             ];
+        } catch (InvalidArgumentException $e) {
+            Yii::$app->response->statusCode = 400;
+            return ['result' => false];
+        } catch (Exception $e) {
+            Yii::$app->response->statusCode = 500;
+            Yii::error('Error creating loan request: ' . $e->getMessage());
+            return ['result' => false];
         }
-
-        // Возвращаем ошибку валидации
-        Yii::$app->response->statusCode = 400;
-
-        // Логируем ошибки для отладки
-        Yii::error('Loan request validation failed: ' . json_encode($model->errors));
-
-        return ['result' => false];
     }
 }
